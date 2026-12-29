@@ -6,7 +6,6 @@ module has no dependency on DIALS and can be checked with independent sums.
 """
 from __future__ import annotations
 
-import itertools
 import math
 
 import numpy as np
@@ -114,7 +113,13 @@ def affine_integer_rank(points):
 
 
 def _offsets(radii):
-    return np.asarray(list(itertools.product(*[range(-int(r), int(r) + 1) for r in radii])), dtype=float)
+    # C order retains the original lexicographic tie break in nearest searches.
+    a, b, c = map(int, radii)
+    grid = np.empty((2*a+1, 2*b+1, 2*c+1, 3))
+    grid[..., 0] = np.arange(-a, a+1)[:, None, None]
+    grid[..., 1] = np.arange(-b, b+1)[:, None]
+    grid[..., 2] = np.arange(-c, c+1)
+    return grid.reshape(-1, 3)
 
 
 def _nearest(A, fractional, radii, distance=None, nearest=None):

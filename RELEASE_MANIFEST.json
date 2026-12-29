@@ -1,7 +1,7 @@
 {
   "schema": "ariadne-release-manifest/2",
   "build": "0.7.0-lecture-report-20261101",
-  "generated_utc": "2026-11-01T11:42:47.168198+00:00",
+  "generated_utc": "2026-12-29T03:44:36.736888+00:00",
   "files": [
     {
       "path": ".agents/plugins/marketplace.json",
@@ -516,8 +516,16 @@
       "bytes": 8066
     },
     {
+      "path": "benchmarks/global_prepare_kernel.py",
+      "bytes": 2760
+    },
+    {
       "path": "benchmarks/gpu_spots.py",
       "bytes": 7708
+    },
+    {
+      "path": "benchmarks/grouping_kernels.py",
+      "bytes": 6382
     },
     {
       "path": "benchmarks/lattice_principles.py",
@@ -526,6 +534,10 @@
     {
       "path": "benchmarks/likelihood_round2.py",
       "bytes": 9552
+    },
+    {
+      "path": "benchmarks/matched_resolution_guard.py",
+      "bytes": 9084
     },
     {
       "path": "benchmarks/matched_spots.py",
@@ -541,11 +553,15 @@
     },
     {
       "path": "benchmarks/matched_spots_timing.py",
-      "bytes": 4583
+      "bytes": 5487
     },
     {
       "path": "benchmarks/native_prediction.py",
       "bytes": 2902
+    },
+    {
+      "path": "benchmarks/numerical_kernels.py",
+      "bytes": 5085
     },
     {
       "path": "benchmarks/optimization.py",
@@ -558,6 +574,10 @@
     {
       "path": "benchmarks/profiles_round2.py",
       "bytes": 10969
+    },
+    {
+      "path": "benchmarks/scaling_kernel.py",
+      "bytes": 2475
     },
     {
       "path": "benchmarks/scaling_principles.py",
@@ -594,6 +614,10 @@
     {
       "path": "docs/.nojekyll",
       "bytes": 0
+    },
+    {
+      "path": "docs/ARIADNE_VS_DIALS.zh-CN.md",
+      "bytes": 11645
     },
     {
       "path": "docs/R2_README.md",
@@ -905,11 +929,11 @@
     },
     {
       "path": "docs/technical-report/Ariadne_Mathematical_Technical_Report.pdf",
-      "bytes": 977715
+      "bytes": 991236
     },
     {
       "path": "docs/technical-report/Ariadne_Mathematical_Technical_Report.tex",
-      "bytes": 7939
+      "bytes": 8251
     },
     {
       "path": "docs/technical-report/Ariadne_Mathematical_Technical_Report_LaTeX.zip",
@@ -917,7 +941,7 @@
     },
     {
       "path": "docs/technical-report/README.zh-CN.md",
-      "bytes": 1898
+      "bytes": 2020
     },
     {
       "path": "docs/technical-report/chapters/00_scope.tex",
@@ -961,7 +985,7 @@
     },
     {
       "path": "docs/technical-report/chapters/20_raw_detection.tex",
-      "bytes": 10038
+      "bytes": 10795
     },
     {
       "path": "docs/technical-report/chapters/21_geometry_integration.tex",
@@ -973,15 +997,15 @@
     },
     {
       "path": "docs/technical-report/chapters/23_implementation.tex",
-      "bytes": 6241
+      "bytes": 8934
     },
     {
       "path": "docs/technical-report/chapters/24_evidence.tex",
-      "bytes": 9836
+      "bytes": 13354
     },
     {
       "path": "docs/technical-report/chapters/25_reproduction.tex",
-      "bytes": 4191
+      "bytes": 5066
     },
     {
       "path": "docs/technical-report/figures/density_sections.pdf",
@@ -997,7 +1021,7 @@
     },
     {
       "path": "docs/technical-report/references.tex",
-      "bytes": 5500
+      "bytes": 5592
     },
     {
       "path": "environment.yml",
@@ -1081,7 +1105,7 @@
     },
     {
       "path": "python/MANIFEST.in",
-      "bytes": 32
+      "bytes": 189
     },
     {
       "path": "python/pyproject.toml",
@@ -1089,15 +1113,31 @@
     },
     {
       "path": "python/setup.py",
-      "bytes": 514
+      "bytes": 662
     },
     {
       "path": "python/src/ariadne/__init__.py",
       "bytes": 101
     },
     {
+      "path": "python/src/ariadne/_centroid_kernel.h",
+      "bytes": 4387
+    },
+    {
+      "path": "python/src/ariadne/_grouping_kernel.h",
+      "bytes": 5116
+    },
+    {
+      "path": "python/src/ariadne/_likelihood_kernel.h",
+      "bytes": 5947
+    },
+    {
       "path": "python/src/ariadne/_native.cpp",
-      "bytes": 61756
+      "bytes": 68389
+    },
+    {
+      "path": "python/src/ariadne/_scaling_kernel.h",
+      "bytes": 2193
     },
     {
       "path": "python/src/ariadne/agent/__init__.py",
@@ -1185,7 +1225,7 @@
     },
     {
       "path": "python/src/ariadne/lattice_math.py",
-      "bytes": 14809
+      "bytes": 15011
     },
     {
       "path": "python/src/ariadne/ranking.py",
@@ -1197,7 +1237,7 @@
     },
     {
       "path": "python/src/ariadne/spots.py",
-      "bytes": 32854
+      "bytes": 32651
     },
     {
       "path": "python/src/ariadne/threshold_adapter.py",
@@ -1240,12 +1280,20 @@
       "bytes": 5902
     },
     {
+      "path": "reports/current_validation/HIGH_PERFORMANCE_KERNELS.zh-CN.md",
+      "bytes": 6695
+    },
+    {
+      "path": "reports/current_validation/MATCHED_KERNEL_REWRITE.zh-CN.md",
+      "bytes": 11207
+    },
+    {
       "path": "reports/current_validation/MATCHED_OPTIMIZATION.zh-CN.md",
-      "bytes": 13997
+      "bytes": 14437
     },
     {
       "path": "reports/current_validation/README.zh-CN.md",
-      "bytes": 7367
+      "bytes": 7617
     },
     {
       "path": "reports/current_validation/ariadne_dials.json",
@@ -1256,6 +1304,10 @@
       "bytes": 19669
     },
     {
+      "path": "reports/current_validation/centroid_kernel_tests.txt",
+      "bytes": 914
+    },
+    {
       "path": "reports/current_validation/dials_deep.json",
       "bytes": 35012
     },
@@ -1264,8 +1316,56 @@
       "bytes": 76366
     },
     {
+      "path": "reports/current_validation/global_prepare_kernel.json",
+      "bytes": 1436
+    },
+    {
+      "path": "reports/current_validation/global_prepare_kernel_output.txt",
+      "bytes": 1436
+    },
+    {
       "path": "reports/current_validation/gpu_spots.json",
       "bytes": 3816
+    },
+    {
+      "path": "reports/current_validation/grouping_kernel_tests.txt",
+      "bytes": 99
+    },
+    {
+      "path": "reports/current_validation/grouping_kernels.json",
+      "bytes": 18019
+    },
+    {
+      "path": "reports/current_validation/grouping_regression.txt",
+      "bytes": 858
+    },
+    {
+      "path": "reports/current_validation/high_performance_build_py313.txt",
+      "bytes": 2070
+    },
+    {
+      "path": "reports/current_validation/high_performance_full_suite.txt",
+      "bytes": 1210
+    },
+    {
+      "path": "reports/current_validation/high_performance_kernel_tests.txt",
+      "bytes": 1044
+    },
+    {
+      "path": "reports/current_validation/high_performance_sdist.txt",
+      "bytes": 4615
+    },
+    {
+      "path": "reports/current_validation/high_performance_tests_py313.txt",
+      "bytes": 725
+    },
+    {
+      "path": "reports/current_validation/likelihood_kernel_build.txt",
+      "bytes": 2870
+    },
+    {
+      "path": "reports/current_validation/likelihood_kernel_tests.txt",
+      "bytes": 106
     },
     {
       "path": "reports/current_validation/matched_native_build_output.txt",
@@ -1286,6 +1386,54 @@
     {
       "path": "reports/current_validation/matched_regression_output.txt",
       "bytes": 1023
+    },
+    {
+      "path": "reports/current_validation/matched_resolution_guard.json",
+      "bytes": 97389
+    },
+    {
+      "path": "reports/current_validation/matched_resolution_guard_output.txt",
+      "bytes": 212
+    },
+    {
+      "path": "reports/current_validation/matched_rewrite_baseline.json",
+      "bytes": 8361
+    },
+    {
+      "path": "reports/current_validation/matched_rewrite_boundaries_retry.txt",
+      "bytes": 98
+    },
+    {
+      "path": "reports/current_validation/matched_rewrite_build.txt",
+      "bytes": 2870
+    },
+    {
+      "path": "reports/current_validation/matched_rewrite_build_py313.txt",
+      "bytes": 2070
+    },
+    {
+      "path": "reports/current_validation/matched_rewrite_parity_final.json",
+      "bytes": 9343
+    },
+    {
+      "path": "reports/current_validation/matched_rewrite_parity_output.txt",
+      "bytes": 5328
+    },
+    {
+      "path": "reports/current_validation/matched_rewrite_tests.txt",
+      "bytes": 5987
+    },
+    {
+      "path": "reports/current_validation/matched_rewrite_tests_final.txt",
+      "bytes": 956
+    },
+    {
+      "path": "reports/current_validation/matched_rewrite_tests_py313.txt",
+      "bytes": 725
+    },
+    {
+      "path": "reports/current_validation/matched_rewrite_timing_final.json",
+      "bytes": 27104
     },
     {
       "path": "reports/current_validation/matched_test.json",
@@ -1312,28 +1460,28 @@
       "bytes": 804
     },
     {
+      "path": "reports/current_validation/numerical_kernel_boundaries.txt",
+      "bytes": 99
+    },
+    {
+      "path": "reports/current_validation/numerical_kernels.json",
+      "bytes": 7750
+    },
+    {
+      "path": "reports/current_validation/numerical_kernels_build.txt",
+      "bytes": 2870
+    },
+    {
+      "path": "reports/current_validation/numerical_kernels_output.txt",
+      "bytes": 2014
+    },
+    {
       "path": "reports/current_validation/reduction_path_run/attempts/find_spots/001/process.command.json",
       "bytes": 715
     },
     {
       "path": "reports/current_validation/reduction_path_run/attempts/find_spots/001/process.process.json",
       "bytes": 113
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run/attempts/find_spots/001/process.stderr.log",
-      "bytes": 70
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run/attempts/find_spots/001/process.stdout.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run/attempts/import/001/dials.import.log",
-      "bytes": 686
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run/attempts/import/001/imported.expt",
-      "bytes": 5784
     },
     {
       "path": "reports/current_validation/reduction_path_run/attempts/import/001/process.command.json",
@@ -1344,32 +1492,12 @@
       "bytes": 113
     },
     {
-      "path": "reports/current_validation/reduction_path_run/attempts/import/001/process.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run/attempts/import/001/process.stdout.log",
-      "bytes": 795
-    },
-    {
       "path": "reports/current_validation/reduction_path_run/executables.json",
       "bytes": 89
     },
     {
       "path": "reports/current_validation/reduction_path_run/reduction_path.json",
       "bytes": 1223
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/export_existing/001/compound.hkl",
-      "bytes": 249835
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/export_existing/001/compound.ins",
-      "bytes": 232
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/export_existing/001/dials.export.log",
-      "bytes": 1328
     },
     {
       "path": "reports/current_validation/reduction_path_run2/attempts/export_existing/001/process.command.json",
@@ -1380,44 +1508,12 @@
       "bytes": 112
     },
     {
-      "path": "reports/current_validation/reduction_path_run2/attempts/export_existing/001/process.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/export_existing/001/process.stdout.log",
-      "bytes": 1328
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/find_spots/001/dials.find_spots.log",
-      "bytes": 2817
-    },
-    {
       "path": "reports/current_validation/reduction_path_run2/attempts/find_spots/001/process.command.json",
       "bytes": 715
     },
     {
       "path": "reports/current_validation/reduction_path_run2/attempts/find_spots/001/process.process.json",
       "bytes": 113
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/find_spots/001/process.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/find_spots/001/process.stdout.log",
-      "bytes": 2817
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/find_spots/001/strong.refl",
-      "bytes": 1103110
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/import/001/dials.import.log",
-      "bytes": 687
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/import/001/imported.expt",
-      "bytes": 5785
     },
     {
       "path": "reports/current_validation/reduction_path_run2/attempts/import/001/process.command.json",
@@ -1428,40 +1524,12 @@
       "bytes": 112
     },
     {
-      "path": "reports/current_validation/reduction_path_run2/attempts/import/001/process.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/import/001/process.stdout.log",
-      "bytes": 796
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/index/001/dials.index.log",
-      "bytes": 34281
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/index/001/indexed.expt",
-      "bytes": 9047
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/index/001/indexed.refl",
-      "bytes": 1166019
-    },
-    {
       "path": "reports/current_validation/reduction_path_run2/attempts/index/001/inspection.command.json",
       "bytes": 797
     },
     {
       "path": "reports/current_validation/reduction_path_run2/attempts/index/001/inspection.process.json",
       "bytes": 120
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/index/001/inspection.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/index/001/inspection.stdout.log",
-      "bytes": 0
     },
     {
       "path": "reports/current_validation/reduction_path_run2/attempts/index/001/native_inspection.json",
@@ -1476,18 +1544,6 @@
       "bytes": 113
     },
     {
-      "path": "reports/current_validation/reduction_path_run2/attempts/index/001/process.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/index/001/process.stdout.log",
-      "bytes": 34281
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/integrate/001/dials.integrate.log",
-      "bytes": 23308
-    },
-    {
       "path": "reports/current_validation/reduction_path_run2/attempts/integrate/001/dials.integrate.phil",
       "bytes": 320
     },
@@ -1498,22 +1554,6 @@
     {
       "path": "reports/current_validation/reduction_path_run2/attempts/integrate/001/inspection.process.json",
       "bytes": 120
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/integrate/001/inspection.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/integrate/001/inspection.stdout.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/integrate/001/integrated.expt",
-      "bytes": 19373
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/integrate/001/integrated.refl",
-      "bytes": 392039
     },
     {
       "path": "reports/current_validation/reduction_path_run2/attempts/integrate/001/native_inspection.json",
@@ -1528,32 +1568,12 @@
       "bytes": 113
     },
     {
-      "path": "reports/current_validation/reduction_path_run2/attempts/integrate/001/process.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/integrate/001/process.stdout.log",
-      "bytes": 23302
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/refine/001/dials.refine.log",
-      "bytes": 7819
-    },
-    {
       "path": "reports/current_validation/reduction_path_run2/attempts/refine/001/inspection.command.json",
       "bytes": 800
     },
     {
       "path": "reports/current_validation/reduction_path_run2/attempts/refine/001/inspection.process.json",
       "bytes": 120
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/refine/001/inspection.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/refine/001/inspection.stdout.log",
-      "bytes": 0
     },
     {
       "path": "reports/current_validation/reduction_path_run2/attempts/refine/001/native_inspection.json",
@@ -1568,56 +1588,8 @@
       "bytes": 113
     },
     {
-      "path": "reports/current_validation/reduction_path_run2/attempts/refine/001/process.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/refine/001/process.stdout.log",
-      "bytes": 7819
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/refine/001/refined.expt",
-      "bytes": 19156
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/refine/001/refined.refl",
-      "bytes": 1166019
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/job.hkl",
-      "bytes": 249835
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/job.ins",
-      "bytes": 232
-    },
-    {
       "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/job.lxt",
       "bytes": 8094
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/job_a.hkl",
-      "bytes": 249904
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/job_a.res",
-      "bytes": 2160
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/job_b.hkl",
-      "bytes": 249904
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/job_b.res",
-      "bytes": 4070
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/job_c.hkl",
-      "bytes": 249904
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/job_c.res",
-      "bytes": 3956
     },
     {
       "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/process.command.json",
@@ -1628,24 +1600,8 @@
       "bytes": 114
     },
     {
-      "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/process.stderr.log",
-      "bytes": 0
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/attempts/solve_existing/001/process.stdout.log",
-      "bytes": 3261
-    },
-    {
       "path": "reports/current_validation/reduction_path_run2/executables.json",
       "bytes": 89
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/existing_integrated/single_crystal.expt",
-      "bytes": 111302
-    },
-    {
-      "path": "reports/current_validation/reduction_path_run2/existing_integrated/single_crystal.refl",
-      "bytes": 3292135
     },
     {
       "path": "reports/current_validation/reduction_path_run2/reduction_path.json",
@@ -1670,6 +1626,18 @@
     {
       "path": "reports/current_validation/reduction_path_run2/reusable/refine_refined.expt",
       "bytes": 11363
+    },
+    {
+      "path": "reports/current_validation/scaling_kernel.json",
+      "bytes": 4448
+    },
+    {
+      "path": "reports/current_validation/scaling_kernel_output.txt",
+      "bytes": 4448
+    },
+    {
+      "path": "reports/current_validation/scaling_kernel_tests.txt",
+      "bytes": 153
     },
     {
       "path": "reports/current_validation/summary.json",
@@ -1873,7 +1841,7 @@
     },
     {
       "path": "skills/ariadne-reduction/SKILL.md",
-      "bytes": 11543
+      "bytes": 4960
     },
     {
       "path": "skills/ariadne-reduction/agents/openai.yaml",
@@ -1929,7 +1897,7 @@
     },
     {
       "path": "skills/ariadne-reduction/scripts/centroid_em.py",
-      "bytes": 38464
+      "bytes": 38824
     },
     {
       "path": "skills/ariadne-reduction/scripts/compare_hypotheses.py",
@@ -1937,7 +1905,7 @@
     },
     {
       "path": "skills/ariadne-reduction/scripts/composite_scaling.py",
-      "bytes": 36362
+      "bytes": 36713
     },
     {
       "path": "skills/ariadne-reduction/scripts/constrained_pixels.py",
@@ -1957,7 +1925,7 @@
     },
     {
       "path": "skills/ariadne-reduction/scripts/domain_finder.py",
-      "bytes": 19605
+      "bytes": 20306
     },
     {
       "path": "skills/ariadne-reduction/scripts/domain_manager.py",
@@ -1973,7 +1941,7 @@
     },
     {
       "path": "skills/ariadne-reduction/scripts/global_scale.py",
-      "bytes": 19392
+      "bytes": 19761
     },
     {
       "path": "skills/ariadne-reduction/scripts/hklf5_stream.py",
@@ -2001,7 +1969,7 @@
     },
     {
       "path": "skills/ariadne-reduction/scripts/overlap_integrator.py",
-      "bytes": 33986
+      "bytes": 31189
     },
     {
       "path": "skills/ariadne-reduction/scripts/overlap_observability.py",
@@ -2009,11 +1977,11 @@
     },
     {
       "path": "skills/ariadne-reduction/scripts/overlap_prepare.py",
-      "bytes": 19889
+      "bytes": 20705
     },
     {
       "path": "skills/ariadne-reduction/scripts/poisson_gaussian.py",
-      "bytes": 13526
+      "bytes": 14014
     },
     {
       "path": "skills/ariadne-reduction/scripts/profile_geometry.py",
@@ -2168,6 +2136,10 @@
       "bytes": 7818
     },
     {
+      "path": "tests_rebuild/test_grouping_kernels.py",
+      "bytes": 9126
+    },
+    {
       "path": "tests_rebuild/test_loop.py",
       "bytes": 2835
     },
@@ -2192,6 +2164,10 @@
       "bytes": 2491
     },
     {
+      "path": "tests_rebuild/test_numerical_kernels.py",
+      "bytes": 6094
+    },
+    {
       "path": "tests_rebuild/test_planner.py",
       "bytes": 5285
     },
@@ -2209,7 +2185,7 @@
     },
     {
       "path": "tests_rebuild/validate_reduction_path.py",
-      "bytes": 11909
+      "bytes": 11702
     },
     {
       "path": "verification/round2_patch_verification.json",

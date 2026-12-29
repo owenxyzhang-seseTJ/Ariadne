@@ -13,7 +13,6 @@ import os
 from pathlib import Path
 import shutil
 import sys
-import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,33 +132,32 @@ def main():
             atomic_json(args.output/'reduction_path.json', report)
 
     try:
-        with tempfile.TemporaryDirectory(prefix='ariadne-raw-contract-') as temporary:
-            # artifact references require files beneath the session root. The
-            # temporary input directory is removed after this bounded run.
-            staged = args.output/'input_frames'
-            staged.mkdir()
-            try:
-                frames = []
-                for i in range(args.frames):
-                    source = Path(imageset.get_path(i))
-                    target = staged/source.name
-                    shutil.copy2(source, target)
-                    frames.append(artifact(args.output, target, 'raw_frame'))
-                imported = action('import', 'import', frames)
-                strong = action('find_spots', 'find_spots', [imported['experiments']]) if imported else None
-                indexed = action('index', 'index', [imported['experiments'], strong['reflections']]) if strong else None
-                refined = action('refine', 'refine', [indexed['experiments'], indexed['reflections']]) if indexed else None
-                integrated = action('integrate', 'integrate', [refined['experiments'], refined['reflections']]) if refined else None
-                report['bounded_raw_pipeline_reached'] = 'integrate' if integrated else ('refine' if refined else 'index' if indexed else 'find_spots' if strong else 'import' if imported else 'none')
-                if imported:
-                    new_expts = ExperimentListFactory.from_json_file(str(args.output/imported['experiments']['path']), check_format=True)
-                    report['imported_trusted_range'] = list(new_expts[0].detector[0].get_trusted_range())
-                    new_raw = new_expts[0].imageset.get_raw_data(0)[0].as_numpy_array()
-                    np.testing.assert_array_equal(new_raw, raw)
-                    report['imported_raw_equals_source_absolute_adu'] = True
-            finally:
-                report['reusable_experiments'] = write_reusable_experiments(args.output, args.source_expt)
-                shutil.rmtree(staged)
+        # artifact references require files beneath the session root. The
+        # temporary input directory is removed after this bounded run.
+        staged = args.output/'input_frames'
+        staged.mkdir()
+        try:
+            frames = []
+            for i in range(args.frames):
+                source = Path(imageset.get_path(i))
+                target = staged/source.name
+                shutil.copy2(source, target)
+                frames.append(artifact(args.output, target, 'raw_frame'))
+            imported = action('import', 'import', frames)
+            strong = action('find_spots', 'find_spots', [imported['experiments']]) if imported else None
+            indexed = action('index', 'index', [imported['experiments'], strong['reflections']]) if strong else None
+            refined = action('refine', 'refine', [indexed['experiments'], indexed['reflections']]) if indexed else None
+            integrated = action('integrate', 'integrate', [refined['experiments'], refined['reflections']]) if refined else None
+            report['bounded_raw_pipeline_reached'] = 'integrate' if integrated else ('refine' if refined else 'index' if indexed else 'find_spots' if strong else 'import' if imported else 'none')
+            if imported:
+                new_expts = ExperimentListFactory.from_json_file(str(args.output/imported['experiments']['path']), check_format=True)
+                report['imported_trusted_range'] = list(new_expts[0].detector[0].get_trusted_range())
+                new_raw = new_expts[0].imageset.get_raw_data(0)[0].as_numpy_array()
+                np.testing.assert_array_equal(new_raw, raw)
+                report['imported_raw_equals_source_absolute_adu'] = True
+        finally:
+            report['reusable_experiments'] = write_reusable_experiments(args.output, args.source_expt)
+            shutil.rmtree(staged)
         # Multi-domain source data must be separated for HKLF4 solution input.
         # Select exactly one original crystal object and preserve measured signed
         # intensities and metadata; do not pretend composite data are HKLF4.

@@ -22,11 +22,11 @@ def extension_class():
 
 @pytest.mark.parametrize('calibrate', [False, True])
 def test_extension_matches_raw_adu_and_preserves_corrected_input(calibrate):
+    cls = extension_class()
     from dials.array_family import flex
     from dxtbx.imageset import ImageSetFactory
     from dxtbx.model import DetectorFactory
     from ariadne.threshold_adapter import corrected_to_adu
-    cls = extension_class()
     detector = DetectorFactory.simple('PAD', 100., (6., 6.), '+x', '-y', (.1, .1),
                                       (128, 128), (-100., 100000.))
     detector[0].set_gain(5.)

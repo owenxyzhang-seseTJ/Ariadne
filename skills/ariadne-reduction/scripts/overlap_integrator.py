@@ -44,15 +44,15 @@ def solve_joint(data, variance, profiles, valid, background, rcond, *, chunk_row
     if chunk_rows:
         return _solve_streamed(data, variance, profiles, valid, background, rcond, chunk_rows)
     y, v = data[valid], variance[valid]
-    P, B = profiles[valid], background[valid]
-    if len(y) <= P.shape[1] + B.shape[1] + 2:
+    P = profiles[valid]
+    if len(y) <= P.shape[1] + background.shape[1] + 2:
         raise ValueError('Too few valid pixels for joint signal/background fit')
-    if B.shape[1] == 0:
+    if background.shape[1] == 0:
         fast = _solve_known_background(y, v, P, profiles, rcond)
         if fast is not None:
             return fast
     weight = 1 / np.sqrt(v)
-    Pw, Bw, yw = P * weight[:, None], B * weight[:, None], y * weight
+    Pw, Bw, yw = P * weight[:, None], background[valid] * weight[:, None], y * weight
     # QR 消去背景，避免构造像素数平方大小的投影矩阵。
     Q, R = qr(Bw, mode='economic')
     return _solve_joint_from_qr(y, v, Pw, yw, profiles, valid, background, rcond, Q, R)
@@ -78,43 +78,9 @@ def _solve_known_background(y, v, weighted_profiles, profiles, rcond):
         if native is None:
             return None
         intensities, covariance, _filtered_fitted, chi2, singular, upper, modes_y, scales, constant = native
-        fitted = profiles @ intensities
-        dof = len(y) - components
-        return {
-            'intensities_internal': intensities,
-            'covariance_identifiable_subspace': covariance,
-            'nullspace': np.empty((0, components)),
-            'column_scales': scales,
-            'rank': components,
-            'singular_values': singular,
-            'background_coefficients': np.empty(0),
-            'fitted': fitted,
-            'chi2': float(chi2),
-            'dof': dof,
-            'reduced_chi2': float(chi2) / dof if dof > 0 else None,
-            'information_modes': {
-                'schema': 'ariadne-information-modes/1',
-                'y': modes_y.tolist(),
-                'design': (upper * scales[None, :]).tolist(),
-                'covariance': np.eye(components).tolist(),
-                'rank': components,
-                'variance_model': 'fixed',
-                'valid_pixels': len(y),
-                'nuisance_rank': 0,
-                'rank_cutoff': float(singular[0] * rcond),
-                'discarded_singular_values': [],
-                'discarded_normalized_operator_norm': 0.,
-                'pixel_chi2_constant': float(constant),
-                'likelihood_scope': (
-                    'fixed-weight Gaussian quadratic after eliminating known background; '
-                    'conditional on profiles, geometry and supplied variance'),
-                'intensity_semantics': (
-                    'design acts on original ordered full-profile contributor amplitudes'),
-                'interpretation': (
-                    'observable linear combinations, not separately measured component intensities'),
-                'solver': 'native Eigendecomposition rank gate and Cholesky covariance',
-            },
-        }
+        return _known_result(profiles, len(y), rcond, intensities, covariance, singular,
+                             upper, modes_y, scales, constant, float(chi2),
+                             'native Eigendecomposition rank gate and Cholesky covariance')
     weight = 1 / np.sqrt(v)
     design = weighted_profiles * weight[:, None]
     target = y * weight
@@ -142,20 +108,33 @@ def _solve_known_background(y, v, weighted_profiles, profiles, rcond):
     covariance = scaled_covariance / scales[:, None] / scales[None, :]
     residual = target - normalized @ coefficients
     chi2 = float(residual @ residual)
-    dof = len(y) - components
+    constant = max(target @ target - modes_y @ modes_y, 0.)
+    return _known_result(profiles, len(y), rcond, intensities, covariance, singular,
+                         upper, modes_y, scales, constant, chi2,
+                         'normal-equation Cholesky after eigenvalue rank gate')
+
+
+_UNIT_COVARIANCE = np.eye(32)  # Native and Cholesky fits have at most 32 components.
+
+
+def _known_result(profiles, pixels, rcond, intensities, covariance, singular, upper,
+                  modes_y, scales, constant, chi2, solver, iterations=None):
+    """Expose the same fixed-variance information modes for all full-rank solvers."""
+    components = len(intensities)
+    dof = pixels - components
     modes = {
         'schema': 'ariadne-information-modes/1',
         'y': modes_y.tolist(),
         'design': (upper * scales[None, :]).tolist(),
-        'covariance': np.eye(components).tolist(),
+        'covariance': _UNIT_COVARIANCE[:components, :components].tolist(),
         'rank': components,
         'variance_model': 'fixed',
-        'valid_pixels': len(y),
+        'valid_pixels': pixels,
         'nuisance_rank': 0,
         'rank_cutoff': float(singular[0] * rcond),
         'discarded_singular_values': [],
         'discarded_normalized_operator_norm': 0.,
-        'pixel_chi2_constant': float(max(target @ target - modes_y @ modes_y, 0.)),
+        'pixel_chi2_constant': float(constant),
         'likelihood_scope': (
             'fixed-weight Gaussian quadratic after eliminating known background; '
             'conditional on profiles, geometry and supplied variance'),
@@ -163,9 +142,9 @@ def _solve_known_background(y, v, weighted_profiles, profiles, rcond):
             'design acts on original ordered full-profile contributor amplitudes'),
         'interpretation': (
             'observable linear combinations, not separately measured component intensities'),
-        'solver': 'normal-equation Cholesky after eigenvalue rank gate',
+        'solver': solver,
     }
-    return {
+    result = {
         'intensities_internal': intensities,
         'covariance_identifiable_subspace': covariance,
         'nullspace': np.empty((0, components)),
@@ -177,8 +156,11 @@ def _solve_known_background(y, v, weighted_profiles, profiles, rcond):
         'chi2': chi2,
         'dof': dof,
         'reduced_chi2': chi2 / dof if dof > 0 else None,
-        'information_modes': modes,
     }
+    if iterations is not None:
+        result['iterations'] = int(iterations)
+    result['information_modes'] = modes
+    return result
 
 
 def solve_irls_known_background(data, background, profiles, valid, rcond,
@@ -210,48 +192,10 @@ def solve_irls_known_background(data, background, profiles, valid, rcond,
             max_iterations, 1/len(data))
         if native is not None:
             intensities, covariance, singular, upper, modes_y, scales, constant, iterations, pixels = native
-            fitted = profiles @ intensities
-            # The final update uses the variance from the preceding IRLS
-            # iteration, exactly as DIALS ProfileFitter does. The retained
-            # information-mode constant records that same weighted quadratic.
-            chi2 = float(constant)
-            dof = int(pixels) - len(intensities)
-            return {
-                'intensities_internal': intensities,
-                'covariance_identifiable_subspace': covariance,
-                'nullspace': np.empty((0, len(intensities))),
-                'column_scales': scales,
-                'rank': len(intensities),
-                'singular_values': singular,
-                'background_coefficients': np.empty(0),
-                'fitted': fitted,
-                'chi2': chi2,
-                'dof': dof,
-                'reduced_chi2': chi2/dof if dof > 0 else None,
-                'iterations': int(iterations),
-                'information_modes': {
-                    'schema': 'ariadne-information-modes/1',
-                    'y': modes_y.tolist(),
-                    'design': (upper*scales[None, :]).tolist(),
-                    'covariance': np.eye(len(intensities)).tolist(),
-                    'rank': len(intensities),
-                    'variance_model': 'fixed',
-                    'valid_pixels': int(pixels),
-                    'nuisance_rank': 0,
-                    'rank_cutoff': float(singular[0]*rcond),
-                    'discarded_singular_values': [],
-                    'discarded_normalized_operator_norm': 0.,
-                    'pixel_chi2_constant': float(constant),
-                    'likelihood_scope': (
-                        'fixed-weight Gaussian quadratic after eliminating known background; '
-                        'conditional on profiles, geometry and supplied variance'),
-                    'intensity_semantics': (
-                        'design acts on original ordered full-profile contributor amplitudes'),
-                    'interpretation': (
-                        'observable linear combinations, not separately measured component intensities'),
-                    'solver': 'fused native DIALS-compatible IRLS',
-                },
-            }
+            # The final DIALS update uses the preceding iteration's variance.
+            return _known_result(profiles, int(pixels), rcond, intensities, covariance, singular,
+                                 upper, modes_y, scales, constant, float(constant),
+                                 'fused native DIALS-compatible IRLS', iterations)
     return _solve_irls_python(
         data, background, profiles, valid, rcond, tolerance, max_iterations)
 
@@ -371,19 +315,16 @@ def solve_position_joint(data, variance, profiles, valid, background, derivative
     active = np.flatnonzero(np.linalg.norm(complete[valid] * weights[:, None], axis=0) > 1e-15)
     full = solve_joint(data, variance, complete[:, active], valid, background, rcond)
 
-    def moment_contrast(index):
-        location = np.flatnonzero(active == index)
-        if not len(location):
-            return {'identifiable': False}
-        return contrast(full, np.eye(len(active))[location[0]], tolerance)
-
+    moments = {index: contrast(full, unit, tolerance)
+               for index, unit in zip(active, np.eye(len(active)))}
+    missing = {'identifiable': False}
     shifts, flags = [], []
     for i in range(count):
-        amplitude = moment_contrast(i)
+        amplitude = moments.get(i, missing)
         axes = []
         for axis in range(3):
             j = count + 3 * i + axis
-            moment = moment_contrast(j)
+            moment = moments.get(j, missing)
             if not amplitude['identifiable'] or not moment['identifiable'] or abs(amplitude['intensity'] or 0) <= 1e-8:
                 axes.append({'identifiable': False, 'shift_px': None, 'variance_px2': None})
                 continue
@@ -478,7 +419,7 @@ def fit_patch(path, metadata, args):
             if change < args.iteration_tolerance:
                 break
     total = contrast(result, np.ones(len(templates)), args.estimability_tolerance)
-    components = [contrast(result, np.eye(len(templates))[i], args.estimability_tolerance) for i in range(len(templates))]
+    components = [contrast(result, unit, args.estimability_tolerance) for unit in np.eye(len(templates))]
     status = 'joint_components' if all(c['identifiable'] for c in components) else ('total_only' if total['identifiable'] else 'unresolved')
     quality = list(result.get('position_model', {}).get('flags', []))
     intervals = result.get('profile_intervals')

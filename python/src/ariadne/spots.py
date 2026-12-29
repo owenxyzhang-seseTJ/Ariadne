@@ -605,40 +605,37 @@ def propose_matched(image, mask, *, gain, offset=0., readout_variance=0., bins=N
     x = np.where(valid, x, 0.)
     r, G, O = readout, 1., 0.
     rho = np.zeros(len(NOISE_LAGS))
-    nothing = np.zeros(x.shape, bool)
-    fit = matched_background(x, valid, r, bins, tile, clip, background_rounds, min_bin)
-    if fit is None:
-        if info is not None:
-            info.update(_noise_info(gain, offset, G, O, r, rho, (1., 1.), 1., (np.inf, np.inf)))
-        return nothing
-    b, inv_neff, keep, (S, e) = fit
-    xe = x
-    if calibrate:
-        for it in range(2):
-            if it:
-                fit = matched_background(xe, valid, r, bins, tile, clip, background_rounds, min_bin,
-                                         warm=(S, (e-o)/alpha))
-                if fit is None:
-                    return nothing
-                b, inv_neff, keep, (S, e) = fit
-            alpha, beta = _noise_fit(xe, b, keep, r) or (1., r)
-            o = max(-beta/alpha, 0.)
-            r = max(beta, 0.)/alpha**2
-            O, G = O+G*o, G*alpha
-            xe = np.where(valid, (x-O)/G, 0.)
+    xe, warm = x, None
+    for it in range(2 if calibrate else 1):
+        fit = matched_background(xe, valid, r, bins, tile, clip, background_rounds, min_bin, warm=warm)
+        if fit is None:
+            if it == 0 and info is not None:
+                info.update(_noise_info(gain, offset, G, O, r, rho, (1., 1.), 1., (np.inf, np.inf)))
+            return np.zeros(x.shape, bool)
+        b, inv_neff, keep, (S, e) = fit
+        if not calibrate:
+            break
+        alpha, beta = _noise_fit(xe, b, keep, r) or (1., r)
+        o = max(-beta/alpha, 0.)
+        r = max(beta, 0.)/alpha**2
+        O, G = O+G*o, G*alpha
+        xe = np.where(valid, (x-O)/G, 0.)
+        if it == 0:
+            warm = S, (e-o)/alpha
+        else:
             b = (b-o)/alpha
-        e = (e-o)/alpha
+    if calibrate:
         rho = _noise_correlation(xe, valid, b, keep, r)
     noise = [_kernel_noise(h, rho) for h in MATCHED_KERNELS]
     kappa = [max(k, .1) for k, _ in noise]
     kappa_inf = max(1+2*rho.sum(), .1)
     phi = 1.
     if local_cells:
-        H, W = x.shape
-        es = _block_sums(np.where(valid, np.maximum(b, 0.), 0.), _LOCAL_BLOCK)
+        b = np.maximum(b, 0.)
+        es = _block_sums(np.where(valid, b, 0.), _LOCAL_BLOCK)
         c, phi4, inv_n = _local_scale(_block_sums(xe, _LOCAL_BLOCK), _block_sums(valid.astype(float), _LOCAL_BLOCK),
                                       es, rho, r, local_cells)
-        b = _upsample(c, _LOCAL_BLOCK, x.shape)*np.maximum(b, 0.)
+        b *= _upsample(c, _LOCAL_BLOCK, x.shape)
         phi = _upsample(phi4, _LOCAL_BLOCK, x.shape)
         inv_neff = inv_neff+_upsample(inv_n, _LOCAL_BLOCK, x.shape)
     if peak_threshold is None:

@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <limits>
 #include <vector>
+#include <type_traits>
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
 #endif
@@ -244,6 +245,44 @@ PyObject* array_from_vector(const std::vector<double>& values,npy_intp rows,npy_
   return result;
 }
 
+// Both callers bound the design to 32 columns. Normalize each entry once
+// while retaining the original row order for every dot product.
+template <typename Normalized>
+inline void accumulate_row(int n, double y, Vec& rhs, Vec& gram, Normalized normalized) {
+  double x[32];
+  for(int i=0;i<n;++i) {
+    x[i]=normalized(i);
+    rhs[i]+=x[i]*y;
+    for(int j=0;j<=i;++j)gram[i*n+j]+=x[i]*x[j];
+  }
+}
+
+// Both solvers store lower and upper factors in zero-initialized buffers.
+bool factor_and_solve(const Vec& gram, const Vec& rhs, Vec& lower, Vec& upper,
+                      Vec& modes_y, Vec& coefficients, int n, bool check_pivot) {
+  for(int i=0;i<n;++i)for(int j=0;j<=i;++j) {
+    double value=gram[i*n+j];
+    for(int k=0;k<j;++k)value-=lower[i*n+k]*lower[j*n+k];
+    if(check_pivot && i==j && value<=1e-15)return false;
+    upper[j*n+i]=lower[i*n+j]=i==j?std::sqrt(value):value/lower[j*n+j];
+  }
+  solve_lower(lower,rhs,n,modes_y);
+  solve_upper(upper,modes_y,n,coefficients);
+  return true;
+}
+
+void fit_covariance(const Vec& lower,const Vec& upper,const Vec& scales,Vec& covariance) {
+  const int n=scales.size();
+  Vec unit(n),forward(n),solved(n);
+  for(int column=0;column<n;++column) {
+    unit[column]=1.;
+    solve_lower(lower,unit,n,forward);
+    solve_upper(upper,forward,n,solved);
+    unit[column]=0.;
+    for(int row=0;row<n;++row)covariance[row*n+column]=solved[row]/scales[row]/scales[column];
+  }
+}
+
 PyObject* known_background_wls(PyObject*,PyObject* args) {
   PyObject *data_obj,*variance_obj,*profiles_obj;
   double rcond;
@@ -257,7 +296,8 @@ PyObject* known_background_wls(PyObject*,PyObject* args) {
   if(!data || !variance || !profiles) {
     Py_XDECREF(data);Py_XDECREF(variance);Py_XDECREF(profiles);return nullptr;
   }
-  const int rows=PyArray_DIM(profiles,0),components=PyArray_DIM(profiles,1);
+  const int rows=PyArray_NDIM(profiles)==2?PyArray_DIM(profiles,0):0;
+  const int components=PyArray_NDIM(profiles)==2?PyArray_DIM(profiles,1):0;
   if(PyArray_NDIM(data)!=1 || PyArray_NDIM(variance)!=1 || PyArray_NDIM(profiles)!=2
       || PyArray_DIM(data,0)!=rows || PyArray_DIM(variance,0)!=rows
       || components<1 || components>32 || rows<=components+2
@@ -269,7 +309,9 @@ PyObject* known_background_wls(PyObject*,PyObject* args) {
   const double* v=static_cast<const double*>(PyArray_DATA(variance));
   const double* p=static_cast<const double*>(PyArray_DATA(profiles));
   std::vector<double> scales(components),gram(components*components,0.),
-      rhs(components,0.),target_norm=std::vector<double>(1,0.);
+      rhs(components,0.);
+  double target_norm=0.,chi2=0.;
+  Vec fitted;
   std::vector<double> eigenvalues,lower(components*components,0.),
       upper(components*components,0.),modes_y(components),coefficients(components),
       intensities(components),covariance(components*components),singular(components);
@@ -279,27 +321,24 @@ PyObject* known_background_wls(PyObject*,PyObject* args) {
     if(!std::isfinite(d[row]) || !std::isfinite(v[row]) || v[row]<=0) {
       failure=true;break;
     }
+    const double sigma=std::sqrt(v[row]);
     for(int column=0;column<components;++column) {
       const double value=p[row*components+column];
       if(!std::isfinite(value)){failure=true;break;}
-      const double weighted=value/std::sqrt(v[row]);
+      const double weighted=value/sigma;
       scales[column]+=weighted*weighted;
     }
     if(failure)break;
-    target_norm[0]+=d[row]*d[row]/v[row];
+    target_norm+=d[row]*d[row]/v[row];
   }
   if(!failure)for(int column=0;column<components;++column) {
     scales[column]=std::sqrt(scales[column]);
     if(scales[column]<=1e-15)failure=true;
   }
   if(!failure)for(int row=0;row<rows;++row) {
-    const double weighted_target=d[row]/std::sqrt(v[row]);
-    for(int i=0;i<components;++i) {
-      const double xi=p[row*components+i]/(std::sqrt(v[row])*scales[i]);
-      rhs[i]+=xi*weighted_target;
-      for(int j=0;j<=i;++j)gram[i*components+j]+=xi*
-          (p[row*components+j]/(std::sqrt(v[row])*scales[j]));
-    }
+    const double sigma=std::sqrt(v[row]);
+    accumulate_row(components,d[row]/sigma,rhs,gram,
+                   [&](int i){return p[row*components+i]/(sigma*scales[i]);});
   }
   if(!failure)for(int i=0;i<components;++i)for(int j=0;j<i;++j)
     gram[j*components+i]=gram[i*components+j];
@@ -309,45 +348,25 @@ PyObject* known_background_wls(PyObject*,PyObject* args) {
     rank_fallback=true;
     failure=false;
   }
-  if(!rank_fallback)for(int i=0;i<components;++i) {
-    for(int j=0;j<=i;++j) {
-      double value=gram[i*components+j];
-      for(int k=0;k<j;++k)value-=lower[i*components+k]*lower[j*components+k];
-      if(i==j) {
-        if(value<=1e-15)failure=true;
-        else lower[i*components+i]=std::sqrt(value);
-      } else lower[i*components+j]=value/lower[j*components+j];
-    }
-  }
+  if(!rank_fallback)
+    failure=!factor_and_solve(gram,rhs,lower,upper,modes_y,coefficients,components,true);
   if(!rank_fallback && !failure) {
-    for(int i=0;i<components;++i)for(int j=0;j<components;++j)
-      upper[i*components+j]=lower[j*components+i];
-    solve_lower(lower,rhs,components,modes_y);
-    solve_upper(upper,modes_y,components,coefficients);
     for(int column=0;column<components;++column) {
       singular[column]=std::sqrt(std::max(eigenvalues[column],0.));
       intensities[column]=coefficients[column]/scales[column];
     }
-    for(int column=0;column<components;++column) {
-      std::vector<double> unit(components,0.),forward(components),solved(components);
-      unit[column]=1.;
-      solve_lower(lower,unit,components,forward);
-      solve_upper(upper,forward,components,solved);
-      for(int row=0;row<components;++row)
-        covariance[row*components+column]=solved[row]/scales[row]/scales[column];
-    }
+    fit_covariance(lower,upper,scales,covariance);
+    fitted.resize(rows);
+    for(int row=0;row<rows;++row)for(int column=0;column<components;++column)
+      fitted[row]+=p[row*components+column]*intensities[column];
+    for(int row=0;row<rows;++row)chi2+=(d[row]-fitted[row])*(d[row]-fitted[row])/v[row];
   }
   Py_END_ALLOW_THREADS
   Py_DECREF(data);Py_DECREF(variance);Py_DECREF(profiles);
   if(rank_fallback)Py_RETURN_NONE;
   if(failure)return PyErr_NoMemory();
-  std::vector<double> fitted(rows),data_sum(rows,0.);
-  for(int row=0;row<rows;++row)for(int column=0;column<components;++column)
-    fitted[row]+=p[row*components+column]*intensities[column];
-  double chi2=0;
-  for(int row=0;row<rows;++row)chi2+=(d[row]-fitted[row])*(d[row]-fitted[row])/v[row];
   double modes_norm=0;for(double value:modes_y)modes_norm+=value*value;
-  const double constant=std::max(target_norm[0]-modes_norm,0.);
+  const double constant=std::max(target_norm-modes_norm,0.);
   PyObject* result=PyTuple_New(9);
   if(!result)return nullptr;
   PyTuple_SET_ITEM(result,0,array_from_vector(intensities,components,0));
@@ -380,7 +399,8 @@ PyObject* known_background_irls(PyObject*,PyObject* args) {
     Py_XDECREF(data);Py_XDECREF(background);Py_XDECREF(profiles);Py_XDECREF(valid);
     return nullptr;
   }
-  const int rows=PyArray_DIM(profiles,0),components=PyArray_DIM(profiles,1);
+  const int rows=PyArray_NDIM(profiles)==2?PyArray_DIM(profiles,0):0;
+  const int components=PyArray_NDIM(profiles)==2?PyArray_DIM(profiles,1):0;
   if(PyArray_NDIM(data)!=1 || PyArray_NDIM(background)!=1 || PyArray_NDIM(valid)!=1
       || PyArray_NDIM(profiles)!=2 || PyArray_DIM(data,0)!=rows
       || PyArray_DIM(background,0)!=rows || PyArray_DIM(valid,0)!=rows
@@ -396,13 +416,14 @@ PyObject* known_background_irls(PyObject*,PyObject* args) {
   const double* p=static_cast<const double*>(PyArray_DATA(profiles));
   const npy_bool* mask=static_cast<const npy_bool*>(PyArray_DATA(valid));
   std::vector<int> indices;
+  indices.reserve(rows);
   for(int row=0;row<rows;++row)if(mask[row])indices.push_back(row);
   const int pixels=indices.size();
   if(pixels<=components+2) {
     Py_DECREF(data);Py_DECREF(background);Py_DECREF(profiles);Py_DECREF(valid);
     Py_RETURN_NONE;
   }
-  std::vector<double> current(components,1.),next(components),variance(pixels),
+  std::vector<double> current(components,1.),next(components),sigma(pixels),weights(pixels),
       scales(components),gram(components*components),rhs(components),
       modes_y(components),coefficients(components),lower(components*components),
       upper(components*components),covariance(components*components),
@@ -412,50 +433,56 @@ PyObject* known_background_irls(PyObject*,PyObject* args) {
   double constant=0.;
   Py_BEGIN_ALLOW_THREADS
   for(iterations=0;iterations<max_iterations;++iterations) {
+    double amplitudes[32];
+    for(int i=0;i<components;++i)amplitudes[i]=std::max(minimum_weight,std::abs(current[i]));
     std::fill(scales.begin(),scales.end(),0.);
     std::fill(gram.begin(),gram.end(),0.);
     std::fill(rhs.begin(),rhs.end(),0.);
-    for(int row=0;row<pixels;++row) {
-      const int source=indices[row];
-      if(!std::isfinite(d[source]) || !std::isfinite(bg[source]) || bg[source]<0
-          || !std::isfinite(p[source*components])) {
-        failure=true;break;
+    // Specialize short rows outside the pixel loops, so the compiler can
+    // unroll the triangular products without changing their reduction order.
+    auto accumulate = [&](auto n) {
+      for(int row=0;row<pixels;++row) {
+        const int source=indices[row];
+        if(!iterations && (!std::isfinite(d[source]) || !std::isfinite(bg[source]) || bg[source]<0)) {
+          failure=true;break;
+        }
+        double predicted_background=bg[source];
+        for(int column=0;column<n;++column)
+          predicted_background+=p[source*n+column]*amplitudes[column];
+        if(!std::isfinite(predicted_background) || predicted_background<=0) {
+          failure=true;break;
+        }
+        sigma[row]=std::sqrt(predicted_background);
+        const double inverse_sqrt=1./sigma[row];
+        weights[row]=inverse_sqrt;
+        for(int column=0;column<n;++column) {
+          const double value=p[source*n+column];
+          const double weighted=value*inverse_sqrt;
+          scales[column]+=weighted*weighted;
+        }
       }
-      double predicted_background=bg[source];
-      for(int column=0;column<components;++column)
-        predicted_background+=p[source*components+column]
-            *std::max(minimum_weight,std::abs(current[column]));
-      if(!std::isfinite(predicted_background) || predicted_background<=0) {
-        failure=true;break;
+      if(failure)return;
+      for(int column=0;column<n;++column) {
+        scales[column]=std::sqrt(scales[column]);
+        if(scales[column]<=1e-15)failure=true;
       }
-      variance[row]=predicted_background;
-      const double inverse_sqrt=1./std::sqrt(predicted_background);
-      for(int column=0;column<components;++column) {
-        const double value=p[source*components+column];
-        if(!std::isfinite(value)) {failure=true;break;}
-        const double weighted=value*inverse_sqrt;
-        scales[column]+=weighted*weighted;
+      if(failure)return;
+      for(int row=0;row<pixels;++row) {
+        const int source=indices[row];
+        const double inverse_sqrt=weights[row];
+        const double signal=(d[source]-bg[source])*inverse_sqrt;
+        accumulate_row(n,signal,rhs,gram,
+                       [&](int i){return p[source*n+i]*inverse_sqrt/scales[i];});
       }
-      if(failure)break;
+    };
+    switch(components) {
+      case 1: accumulate(std::integral_constant<int,1>{});break;
+      case 2: accumulate(std::integral_constant<int,2>{});break;
+      case 3: accumulate(std::integral_constant<int,3>{});break;
+      case 4: accumulate(std::integral_constant<int,4>{});break;
+      default: accumulate(components);
     }
     if(failure)break;
-    for(int column=0;column<components;++column) {
-      scales[column]=std::sqrt(scales[column]);
-      if(scales[column]<=1e-15)failure=true;
-    }
-    if(failure)break;
-    for(int row=0;row<pixels;++row) {
-      const int source=indices[row];
-      const double inverse_sqrt=1./std::sqrt(variance[row]);
-      const double signal=(d[source]-bg[source])*inverse_sqrt;
-      for(int i=0;i<components;++i) {
-        const double xi=p[source*components+i]*inverse_sqrt/scales[i];
-        rhs[i]+=xi*signal;
-        for(int j=0;j<=i;++j)
-          gram[i*components+j]+=xi*
-              (p[source*components+j]*inverse_sqrt/scales[j]);
-      }
-    }
     for(int i=0;i<components;++i)for(int j=0;j<i;++j)
       gram[j*components+i]=gram[i*components+j];
     symmetric_eigenvalues(gram,components,eigenvalues);
@@ -463,17 +490,7 @@ PyObject* known_background_irls(PyObject*,PyObject* args) {
         || eigenvalues.back()<=eigenvalues[0]*rcond*rcond) {
       rank_fallback=true;break;
     }
-    std::fill(lower.begin(),lower.end(),0.);
-    for(int i=0;i<components;++i)for(int j=0;j<=i;++j) {
-      double value=gram[i*components+j];
-      for(int k=0;k<j;++k)value-=lower[i*components+k]*lower[j*components+k];
-      if(i==j)lower[i*components+i]=std::sqrt(value);
-      else lower[i*components+j]=value/lower[j*components+j];
-    }
-    for(int i=0;i<components;++i)for(int j=0;j<components;++j)
-      upper[i*components+j]=lower[j*components+i];
-    solve_lower(lower,rhs,components,modes_y);
-    solve_upper(upper,modes_y,components,coefficients);
+    factor_and_solve(gram,rhs,lower,upper,modes_y,coefficients,components,false);
     double change=0.;
     for(int column=0;column<components;++column) {
       next[column]=coefficients[column]/scales[column];
@@ -486,20 +503,13 @@ PyObject* known_background_irls(PyObject*,PyObject* args) {
   if(!failure && !rank_fallback && converged) {
     for(int column=0;column<components;++column)
       singular[column]=std::sqrt(std::max(eigenvalues[column],0.));
-    for(int column=0;column<components;++column) {
-      std::vector<double> unit(components,0.),forward(components),solved(components);
-      unit[column]=1.;
-      solve_lower(lower,unit,components,forward);
-      solve_upper(upper,forward,components,solved);
-      for(int row=0;row<components;++row)
-        covariance[row*components+column]=solved[row]/scales[row]/scales[column];
-    }
+    fit_covariance(lower,upper,scales,covariance);
   }
   double modes_norm=0;for(double value:modes_y)modes_norm+=value*value;
   double final_target_norm=0.;
   for(int row=0;row<pixels;++row) {
     const int source=indices[row];
-    const double residual=(d[source]-bg[source])/std::sqrt(variance[row]);
+    const double residual=(d[source]-bg[source])/sigma[row];
     final_target_norm+=residual*residual;
   }
   constant=std::max(final_target_norm-modes_norm,0.);
