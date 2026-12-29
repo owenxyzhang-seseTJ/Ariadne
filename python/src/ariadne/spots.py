@@ -63,53 +63,57 @@ def propose(image, mask, *, gain, offset, readout_variance, noise_model,
                                  min_valid_fraction,background_iterations,
                                  statistic=='standardized',component_min_size)
     retained = valid.copy()
+    invalid = ~valid if not valid.all() else None
     annulus_area = background_width**2 - exclusion_width**2
 
     def background(selection):
         weights = selection.astype(float)
         counts = box_sum(weights, background_width) - box_sum(weights, exclusion_width)
-        selected_data = np.where(selection, data, 0.)
+        selected_data = data if selection.all() else np.where(selection, data, 0.)
         sums = box_sum(selected_data, background_width) - box_sum(selected_data, exclusion_width)
         usable = counts >= min_valid_fraction * annulus_area
-        mean = np.maximum(np.divide(sums, counts, out=np.zeros_like(sums), where=counts > 0), 0.)
-        return mean, counts, usable
+        mean = np.divide(sums, counts, out=np.zeros_like(sums), where=counts > 0)
+        return np.maximum(mean, 0., out=mean), counts, usable
 
-    for _ in range(background_iterations):
-        mean, count, usable = background(retained)
-        # Remove positive contaminants only; do not winsorise the measured pixels.
-        clipping_variance = mean + readout + (mean + readout) / np.maximum(count, 1.)
-        retained &= ~(usable & (data > mean + 4. * np.sqrt(clipping_variance)))
     mean, count, usable = background(retained)
+    for _ in range(background_iterations):
+        # The background stays fixed once clipping removes no new pixels.
+        variance = mean + readout
+        variance += variance / np.maximum(count, 1.)
+        reject = retained & usable & (data > mean + 4. * np.sqrt(variance))
+        if not reject.any():
+            break
+        retained &= ~reject
+        mean, count, usable = background(retained)
     support = data > mean + support_sigma * np.sqrt(mean + readout)
-    if statistic == "standardized" or noise_model == "poisson_gaussian":
+    use_variance = statistic == "standardized" or noise_model == "poisson_gaussian"
+    if use_variance:
         background_variance = (mean + readout) / np.maximum(count, 1.)
-        np.copyto(background_variance, 0., where=~valid)
     del count, retained
-    # data 与 mean 为本次调用拥有的数组，完成原值计算后直接掩膜。
-    np.copyto(data, 0., where=~valid)
-    np.copyto(mean, 0., where=~valid)
+    if invalid is not None:
+        data[invalid] = mean[invalid] = 0.
+        if use_variance:
+            background_variance[invalid] = 0.
     best = np.zeros_like(data)
     valid_weights = valid.astype(float)
     for width in scales:
-        n_valid = box_sum(valid_weights, width)
-        observed = box_sum(data, width)
-        expected = box_sum(mean, width)
+        if width == 1:
+            n_valid, observed, expected = valid_weights, data, mean
+        else:
+            n_valid = box_sum(valid_weights, width)
+            observed = box_sum(data, width)
+            expected = box_sum(mean, width)
         enough = n_valid >= width**2 * min_valid_fraction
-        if statistic == "standardized":
+        if use_variance:
             variance = expected + readout * n_valid
-            variance += box_sum(background_variance, width) * width**2
+            variance += background_variance if width == 1 else box_sum(background_variance, width) * width**2
             statistic_map = np.maximum(observed - expected, 0.) / np.sqrt(np.maximum(variance, .5))
-        elif noise_model == "poisson":
+        else:
             # A finite expected-count floor avoids infinity for zero sampled background.
             # This regularization is an algorithm parameter, not a measured variance.
             expected = np.maximum(expected, .5)
             excess = np.maximum(observed, expected)
             statistic_map = np.sqrt(np.maximum(2. * (xlogy(excess, excess / expected) - excess + expected), 0.))
-        else:
-            # Quasi-Gaussian excess with annulus background-estimation uncertainty.
-            variance = expected + readout * n_valid
-            variance += box_sum(background_variance, width) * width**2
-            statistic_map = np.maximum(observed - expected, 0.) / np.sqrt(np.maximum(variance, .5))
         np.maximum(best, statistic_map, out=best, where=enough & usable)
     selected = valid & usable & support & (best >= score_threshold)
     if component_min_size > 1 and np.any(selected):
@@ -195,17 +199,22 @@ def _block_sums(array, block):
     H, W = array.shape
     p = np.zeros((-(-H//block)*block, -(-W//block)*block))
     p[:H, :W] = array
+    if block == 2 and W > 2:
+        # Match the contiguous row-pair sums before adding the two rows.
+        rows = p[:, ::2]+p[:, 1::2]
+        return (0.+rows[::2])+rows[1::2]
     return p.reshape(p.shape[0]//block, block, p.shape[1]//block, block).sum((1, 3))
 
 
 def _upsample(array, block, shape):
-    return np.repeat(np.repeat(array, block, 0), block, 1)[:shape[0], :shape[1]]
+    return np.repeat(np.repeat(array, block, 1), block, 0)[:shape[0], :shape[1]]
 
 
 def _window_sum(array, k):
     """Zero-padded (2k+1)^2 window sums, added in a fixed order (rows, then columns)."""
     H, W = array.shape
-    p = np.pad(array, k)
+    p = np.zeros((H+2*k, W+2*k), dtype=array.dtype)
+    p[k:k+H, k:k+W] = array
     rows = p[0:H, :].copy()
     for j in range(1, 2*k+1):
         rows += p[j:j+H, :]
@@ -222,17 +231,18 @@ def _fill_tiles(sn, sd, count, need):
         return None, None
     m = np.where(ok, sn/np.where(ok, sd, 1.), 0.)
     c0 = np.where(ok, count, 0.)
-    filled = ok.copy()
-    while not filled.all():
-        f = filled.astype(float)
-        pm, pw, pc = np.pad(m*f, 1), np.pad(f, 1), np.pad(c0*f, 1)
-        s = sum(pm[1+dy:1+dy+ny, 1+dx:1+dx+nx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
-        c = sum(pw[1+dy:1+dy+ny, 1+dx:1+dx+nx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
-        sc = sum(pc[1+dy:1+dy+ny, 1+dx:1+dx+nx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
-        new = ~filled & (c > 0)
-        m = np.where(new, s/np.maximum(c, 1.), m)
-        c0 = np.where(new, sc/np.maximum(c, 1.), c0)
-        filled |= new
+
+    def neighbors(values):
+        p = np.pad(values, 1)
+        return sum(p[y:y+ny, x:x+nx] for y in range(3) for x in range(3))
+
+    while not ok.all():
+        # Unfilled entries of m and c0 stay zero until reached.
+        c = neighbors(ok.astype(float))
+        new = ~ok & (c > 0)
+        for values in (m, c0):
+            np.divide(neighbors(values), c, out=values, where=new)
+        ok |= new
     return m, np.maximum(c0, 1.)
 
 
@@ -246,9 +256,8 @@ def _interp_tiles(grid, rows, cols, tile):
         return i0, np.minimum(i0+1, n-1), c-i0
     y0, y1, fy = axis(rows, ny)
     x0, x1, fx = axis(cols, nx)
-    top = grid[y0][:, x0]*(1-fx)+grid[y0][:, x1]*fx
-    bottom = grid[y1][:, x0]*(1-fx)+grid[y1][:, x1]*fx
-    return top*(1-fy)[:, None]+bottom*fy[:, None]
+    along_x = grid[:, x0]*(1-fx)+grid[:, x1]*fx
+    return along_x[y0]*(1-fy)[:, None]+along_x[y1]*fy[:, None]
 
 
 def matched_background(x, valid, readout, bins=None, tile=32, clip=3., rounds=2, min_bin=16,
@@ -296,8 +305,9 @@ def matched_background(x, valid, readout, bins=None, tile=32, clip=3., rounds=2,
         P, cnt = profile(ns > 0, S)
         if P is None:
             return None
-        ok = (ns > 0) & (P[flat] > 0)
-        ratio = tiles(np.where(ok, xs/np.where(ok, ns*P[flat], 1.), np.nan), np.nan)
+        expected = ns*P[flat]
+        ok = expected > 0
+        ratio = tiles(np.where(ok, xs/np.where(ok, expected, 1.), np.nan), np.nan)
         ratio = ratio.transpose(0, 2, 1, 3).reshape(ty, tx, tc*tc)
         enough = np.isfinite(ratio).sum(-1) >= .25*tc*tc
         median = np.zeros((ty, tx))
@@ -306,7 +316,7 @@ def matched_background(x, valid, readout, bins=None, tile=32, clip=3., rounds=2,
         m, _ = _fill_tiles(median, np.ones((ty, tx)), enough.astype(float), 1.)
         if m is not None:
             S = _interp_tiles(m, rows, cols, tile).ravel()
-        keep = clipped(ns*P[flat]*S)
+        keep = clipped(expected*S)
     else:
         S, e = warm[0].copy(), warm[1]
         keep = clipped(ns*e)
@@ -314,14 +324,15 @@ def matched_background(x, valid, readout, bins=None, tile=32, clip=3., rounds=2,
         P, cnt = profile(keep, S)
         if P is None:
             return None
-        keep = clipped(ns*P[flat]*S)
+        expected = ns*P[flat]
+        keep = clipped(expected*S)
         m, c0 = _fill_tiles(tiles(np.where(keep, xs, 0.)).sum((1, 3)),
-                            tiles(np.where(keep, ns*P[flat], 0.)).sum((1, 3)),
+                            tiles(np.where(keep, expected, 0.)).sum((1, 3)),
                             tiles(np.where(keep, ns, 0.)).sum((1, 3)), .25*tile*tile)
         if m is None:
             return None
         S = _interp_tiles(m, rows, cols, tile).ravel()
-        keep = clipped(ns*P[flat]*S)
+        keep = clipped(expected*S)
     pixel_rows, pixel_cols = np.arange(H), np.arange(W)
     b = P[pixel_bins]*_interp_tiles(m, pixel_rows, pixel_cols, tile)
     inv_neff = 1./np.maximum(cnt[pixel_bins], 1.)+_interp_tiles(1./c0, pixel_rows, pixel_cols, tile)
@@ -347,15 +358,16 @@ def _noise_fit(x, b, keep, readout):
         edges.append(edges[-1]*q)
     g = np.searchsorted(np.array(edges[1:]), bs, side="right")
     cnt = np.bincount(g, minlength=_NOISE_BINS).astype(float)
-    sb = np.bincount(g, bs, minlength=_NOISE_BINS)
-    s2 = np.maximum(sb/np.maximum(cnt, 1.)+readout, 1e-6)
-    for _ in range(4):
-        ok = R*R < 16*s2[g]
-        n = np.bincount(g, ok, minlength=_NOISE_BINS)
-        s2 = np.maximum(np.bincount(g, np.where(ok, R*R, 0.), minlength=_NOISE_BINS)/np.maximum(n, 1.), 1e-12)
     use = cnt >= _NOISE_MIN_COUNT
     if use.sum() < 2:
         return None
+    sb = np.bincount(g, bs, minlength=_NOISE_BINS)
+    s2 = np.maximum(sb/np.maximum(cnt, 1.)+readout, 1e-6)
+    squared = R*R
+    for _ in range(4):
+        ok = squared < 16*s2[g]
+        n = np.bincount(g, ok, minlength=_NOISE_BINS)
+        s2 = np.maximum(np.bincount(g, np.where(ok, squared, 0.), minlength=_NOISE_BINS)/np.maximum(n, 1.), 1e-12)
     bm, v = sb[use]/cnt[use], s2[use]
     w2 = cnt[use]/(v*v)
     s00, s01, s11 = np.sum(w2*bm*bm), np.sum(w2*bm), np.sum(w2)
@@ -377,12 +389,14 @@ def _noise_correlation(x, valid, b, keep, readout):
     rho = np.zeros(len(NOISE_LAGS))
     for i, (dy, dx) in enumerate(NOISE_LAGS):
         x0, x1 = max(0, -dx), W-max(0, dx)
-        a, m = u[0:H-dy:step, x0:x1], q[0:H-dy:step, x0:x1]
-        c = u[dy:H:step, x0+dx:x1+dx][:a.shape[0]]
-        m = m & q[dy:H:step, x0+dx:x1+dx][:a.shape[0]]
-        saa, scc = np.sum(a[m]**2), np.sum(c[m]**2)
-        if m.sum() >= 1000 and saa > 0 and scc > 0:
-            rho[i] = np.sum(a[m]*c[m])/np.sqrt(saa*scc)
+        left = np.s_[:H-dy:step, x0:x1]
+        right = np.s_[dy:H:step, x0+dx:x1+dx]
+        m = q[left] & q[right]
+        if np.count_nonzero(m) >= 1000:
+            a, c = u[left][m], u[right][m]
+            saa, scc = np.sum(a**2), np.sum(c**2)
+            if saa > 0 and scc > 0:
+                rho[i] = np.sum(a*c)/np.sqrt(saa*scc)
     return rho
 
 
@@ -396,7 +410,8 @@ def _kernel_noise(h, rho):
         return a[c+d] if abs(d) <= c else 0.
     terms = [(0, 0, 1.)]
     for (dy, dx), r in zip(NOISE_LAGS, rho):
-        terms += [(dy, dx, r), (-dy, -dx, r)]
+        if r:
+            terms += [(dy, dx, r), (-dy, -dx, r)]
 
     def cov(Dy, Dx):
         total = 0.
@@ -429,16 +444,17 @@ def _local_scale(xs, ns, es, rho, readout, k, clip=3., iterations=3):
         kc += 2*r*max(B-abs(dy), 0)*max(B-abs(dx), 0)/(B*B)
     valid = ns > 0
     c, phi = np.ones(xs.shape), np.ones(xs.shape)
+    read_noise = ns*readout
+    e = c*es
+    d = xs-e
     for _ in range(iterations):
-        e = c*es
-        d = xs-e
-        keep = valid & (d*d < clip*clip*phi*np.maximum(e+ns*readout, 1e-6)*kc)
+        keep = valid & (d*d < clip*clip*phi*np.maximum(e+read_noise, 1e-6)*kc)
         sx, se = _window_sum(np.where(keep, xs, 0.), k), _window_sum(np.where(keep, es, 0.), k)
         c = np.where(se > 1e-9, sx/np.where(se > 1e-9, se, 1.), c)
         e = c*es
         d = xs-e
         nk = _window_sum(keep.astype(float), k)
-        su = _window_sum(np.where(keep, d*d/(np.maximum(e+ns*readout, 1e-6)*kc), 0.), k)
+        su = _window_sum(np.where(keep, d*d/(np.maximum(e+read_noise, 1e-6)*kc), 0.), k)
         n = np.maximum(nk, 1.)
         phi = np.where(nk >= 8, np.maximum(1., (su/n-np.sqrt(2./n))/.9733), phi)
     return c, phi, 1./np.maximum(_window_sum(np.where(keep, ns, 0.), k), 1.)
@@ -457,8 +473,10 @@ def _matched_scores(x, valid, b, inv_neff, readout, phi, kappa, kappa_inf, thres
         V = np.maximum(s2*(k*Q+kappa_inf*A*A*inv_neff), 1e-12)
         g1 = bp*np.sum(h**3)**2/V**1.5
         g2 = bp*np.sum(h**4)**2/V**2
-        Z = N/np.sqrt(V)-(g1*(t*t-1)/6+g2*(t**3-3*t)/24-g1*g1*(2*t**3-5*t)/36)
-        out.append(np.where(valid & (A > .5), Z, -np.inf))
+        N /= np.sqrt(V)
+        N -= g1*(t*t-1)/6+g2*(t**3-3*t)/24-g1*g1*(2*t**3-5*t)/36
+        N[~(valid & (A > .5))] = -np.inf
+        out.append(N)
     return out
 
 
@@ -499,10 +517,8 @@ def _watershed(score, candidates, contrast):
                 else:
                     boundary[p] = True
         label_of[p] = main
-    roots = np.full(H*W, -1, np.int64)
-    selected = label_of >= 0
-    roots[selected] = [find(int(v)) for v in label_of[selected]]
-    return roots.reshape(H, W), boundary.reshape(H, W)
+    label_of[index] = [find(int(v)) for v in label_of[index]]
+    return label_of.reshape(H, W), boundary.reshape(H, W)
 
 
 def _sharp(x, b, readout, valid, root, fraction, sigma):
@@ -647,23 +663,31 @@ def propose_matched(image, mask, *, gain, offset=0., readout_variance=0., bins=N
         info.update(_noise_info(gain, offset, G, O, r, rho, kappa, kappa_inf, thresholds))
     Z = _matched_scores(xe, valid, b, inv_neff, r, phi, kappa, kappa_inf, thresholds)
     candidates = valid & (Z[0] >= region_threshold)
+    selected = np.flatnonzero(candidates)
+    if not selected.size:
+        return candidates
     roots, boundary = _watershed(Z[0], candidates, contrast)
-    flat = roots.ravel()
-    selected = flat >= 0
-    ids, inverse = np.unique(flat[selected], return_inverse=True)
+    ids, inverse = np.unique(roots.ravel()[selected], return_inverse=True)
     good = np.zeros(len(ids), bool)
     for z, t in zip(Z, thresholds):
-        local = valid & (z >= maximum_filter(z, 3, mode="constant", cval=-np.inf))
-        best = np.full(len(ids), -np.inf)
-        np.maximum.at(best, inverse, np.where(local, z, -np.inf).ravel()[selected])
-        good |= best >= t
+        above = np.flatnonzero(z.ravel()[selected] >= t)
+        if not above.size:
+            continue
+        y, col = np.unravel_index(selected[above], z.shape)
+        # Only above-threshold pixels can retain a basin. Keep SciPy's NaN handling.
+        if above.size*9 < z.size and not np.isnan(z).any():
+            padded = np.pad(z, 1, constant_values=-np.inf)
+            peaks = np.lib.stride_tricks.sliding_window_view(padded, (3, 3))[y, col].max((1, 2))
+        else:
+            peaks = maximum_filter(z, 3, mode="constant", cval=-np.inf)[y, col]
+        good[inverse[above[z[y, col] >= peaks]]] = True
     if zinger_sigma > 0:
         sigma = zinger_sigma*np.sqrt(kappa[0])
         for i in np.flatnonzero(good):
             good[i] = not _sharp(xe, b, r, valid, ids[i], zinger_fraction, sigma)
-    keep = np.zeros(x.size, bool)
-    keep[selected] = good[inverse]
-    out = candidates & ~boundary & keep.reshape(x.shape)
+    out = np.zeros(x.shape, bool)
+    out.flat[selected] = good[inverse]
+    out &= ~boundary
     if component_min_size > 1 and out.any():
         groups, count = label(out)
         out &= np.bincount(groups.ravel(), minlength=count+1)[groups] >= component_min_size

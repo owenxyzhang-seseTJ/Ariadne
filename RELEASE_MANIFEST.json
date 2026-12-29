@@ -1,7 +1,7 @@
 {
   "schema": "ariadne-release-manifest/2",
   "build": "0.7.0-lecture-report-20261101",
-  "generated_utc": "2026-12-29T03:44:36.736888+00:00",
+  "generated_utc": "2026-12-29T08:13:30.933579+00:00",
   "files": [
     {
       "path": ".agents/plugins/marketplace.json",
@@ -1237,7 +1237,7 @@
     },
     {
       "path": "python/src/ariadne/spots.py",
-      "bytes": 32651
+      "bytes": 33027
     },
     {
       "path": "python/src/ariadne/threshold_adapter.py",
